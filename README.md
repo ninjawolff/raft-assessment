@@ -246,4 +246,5 @@ To use an already-running API instead of the bundled demo, set
 `python agent.py`. The launcher itself always starts the bundled API.
 
 
-![Raft](https://imgur.com/a/XMRnMBp)
+<img width="1343" height="3457" alt="snipmint-2026-12-02_10-06-27" src="https://github.com/user-attachments/assets/296aca48-df8e-466e-9cee-1f31193fd553" />
+
