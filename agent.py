@@ -1,4 +1,4 @@
-"""Turn an order question into a query, then run that query against the API."""
+"""Ask the model what to look for; calculate against the API response locally."""
 
 from __future__ import annotations
 
@@ -17,8 +17,8 @@ MODEL = "openai/gpt-oss-120b:exacto"
 API_URL = os.getenv("CUSTOMER_API_URL", "http://127.0.0.1:5001/api/orders")
 ROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 
-# The API lists product names, but it doesn't tell us which ones are peripherals.
-# Keep that decision here so a category query always means the same thing.
+# The API gives us item names but no category field. Keep this list explicit
+# so a peripheral query means the same thing every time.
 PERIPHERALS = frozenset({
     "monitor", "ultrawide monitor", "keyboard", "mechanical keyboard",
     "mouse", "wireless mouse", "trackball", "webcam", "microphone",
@@ -48,7 +48,7 @@ class Order:
 
 
 def parse_order(raw: str | dict) -> Order:
-    """Read one order, whether the API sent text or a JSON object."""
+    """Read one order from the API's text or object format."""
     if isinstance(raw, dict):
         fields = {str(k).lower(): v for k, v in raw.items()}
         id_value = fields.get("order_id", fields.get("id"))
@@ -67,7 +67,7 @@ def parse_order(raw: str | dict) -> Order:
         if not match_id:
             raise AgentError(f"Unrecognized order ID: {raw[:100]}")
         order_id = match_id.group(1)
-        # Items contain commas too, so split the record at field names instead.
+        # Items contain commas too, so split at field names instead.
         matches = list(FIELD_RE.finditer(raw))
         values = {}
         for index, match in enumerate(matches):
@@ -87,7 +87,7 @@ def parse_order(raw: str | dict) -> Order:
     if not isinstance(items, list) or not items or not all(isinstance(i, str) and i.strip() for i in items):
         raise AgentError(f"Order {order_id} has no usable items")
     try:
-        # Decimal keeps comparisons at a dollar boundary exact (e.g. $500.00).
+        # Decimal keeps comparisons at a dollar boundary exact.
         total = Decimal(str(values.get("total", "")).replace("$", "").replace(",", "").strip())
     except InvalidOperation as exc:
         raise AgentError(f"Order {order_id} has an invalid total") from exc
@@ -110,7 +110,7 @@ def fetch_orders(url: str = API_URL) -> list[Order]:
         raw_orders = payload
     if not isinstance(raw_orders, list):
         raise AgentError("Customer API did not return an orders list")
-    # One missing order could make a count or sum look plausible but wrong.
+    # A skipped bad record could make a count or total look plausible but wrong.
     orders = [parse_order(raw) for raw in raw_orders]
     if len({order.order_id for order in orders}) != len(orders):
         raise AgentError("Customer API returned duplicate order IDs")
@@ -118,7 +118,6 @@ def fetch_orders(url: str = API_URL) -> list[Order]:
 
 
 PLAN_SCHEMA = {
-    # The model chooses filters; it never sends Python expressions to execute.
     "type": "object", "additionalProperties": False,
     "properties": {
         "operation": {"type": "string", "enum": ["list", "summary", "unsupported"]},
@@ -146,7 +145,7 @@ Use null for absent optional fields. Never infer filters that were not requested
 
 
 def plan_question(question: str, api_key: str) -> dict:
-    # Only the question goes to OpenRouter. Order data stays with the local API.
+    # Send the question and allowed query shape, never the customer orders.
     payload = {
         "model": MODEL,
         "messages": [{"role": "system", "content": SYSTEM_PROMPT},
@@ -176,7 +175,7 @@ def plan_question(question: str, api_key: str) -> dict:
 
 
 def validate_plan(plan: object) -> dict:
-    # Even a schema-constrained response gets checked before it touches data.
+    # Check the model's reply even when it claims to follow the JSON schema.
     if not isinstance(plan, dict) or set(plan) != set(PLAN_SCHEMA["required"]):
         raise AgentError("Query plan has missing or unexpected fields")
     if plan["operation"] not in ("list", "summary", "unsupported"):
@@ -218,7 +217,7 @@ def analyze(orders: list[Order], plan: dict) -> str:
             continue
         if plan["total_lt"] is not None and order.total >= Decimal(str(plan["total_lt"])):
             continue
-        # Match a whole item name: "mouse" shouldn't match "mouse pad".
+        # A search for "mouse" should not also match "mouse pad".
         if plan["item"] and not any(i.casefold() == plan["item"].strip().casefold() for i in order.items):
             continue
         if plan["category"] == "computer_peripherals" and not any(i.casefold() in PERIPHERALS for i in order.items):
@@ -245,11 +244,10 @@ def analyze(orders: list[Order], plan: dict) -> str:
 
     total = sum((o.total for o in filtered), Decimal("0"))
     if plan["category"] or plan["item"]:
-        # There's no per-item price, so this is the value of matching baskets.
-        # Keep the item count separate from that full-order dollar amount.
         matching_lines = sum(sum(1 for i in o.items if
             (i.casefold() in PERIPHERALS if plan["category"] else i.casefold() == plan["item"].strip().casefold()))
             for o in filtered)
+        # These dollar values cover whole baskets; the API has no item prices.
         return (f"{heading}\n{len(filtered)} matching orders; {matching_lines} matching item entries. "
                 f"Combined value of those entire orders: ${total:,.2f}. "
                 "Item-specific sales revenue cannot be calculated: the API provides only order totals, not item prices.")

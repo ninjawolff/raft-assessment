@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Order Desk · Raft AI Challenge</title>
+  <style>
+    :root { font-family: system-ui, -apple-system, Segoe UI, sans-serif; color: #1d2940; background: #eef3f8; }
+    * { box-sizing: border-box; }
+    body { margin: 0; }
+    header { background: #14294b; color: white; padding: 26px max(22px, calc((100vw - 1040px)/2)); }
+    header h1 { margin: 0 0 6px; font-size: 1.7rem; }
+    header p { margin: 0; color: #c9d9ed; }
+    main { max-width: 1080px; margin: 30px auto; padding: 0 18px 48px; display: grid; grid-template-columns: 1.4fr 1fr; gap: 20px; }
+    section { background: white; border: 1px solid #dbe5f1; border-radius: 15px; padding: 24px; box-shadow: 0 4px 22px #1d385010; }
+    h2 { margin: 0 0 13px; font-size: 1.25rem; }
+    p { line-height: 1.5; }
+    label { display: block; font-weight: 650; margin-bottom: 9px; }
+    textarea { width: 100%; min-height: 110px; padding: 13px; border: 1px solid #9db4cd; border-radius: 9px; resize: vertical; font: inherit; }
+    textarea:focus, button:focus-visible { outline: 3px solid #6da6fa; outline-offset: 2px; }
+    button { font: inherit; border-radius: 9px; cursor: pointer; }
+    .primary { color: white; background: #145ad2; border: 0; padding: 12px 17px; font-weight: 700; margin-top: 12px; }
+    .primary:hover { background: #0d46aa; }
+    button:disabled { opacity: .6; cursor: wait; }
+    .examples { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 16px; }
+    .example { border: 1px solid #b8cbe2; background: #f4f8fd; color: #174579; padding: 8px 11px; text-align: left; }
+    .result { white-space: pre-wrap; overflow-wrap: anywhere; background: #f5f8fc; border-radius: 9px; padding: 16px; min-height: 90px; line-height: 1.6; }
+    .subtle { color: #52657c; font-size: .91rem; }
+    .stat { font-size: 2rem; font-weight: 750; margin: 7px 0 2px; }
+    .bars { display: flex; align-items: end; gap: 4px; height: 118px; margin: 22px 0 10px; border-bottom: 1px solid #9eb0c4; }
+    .bar { flex: 1; background: #76a9ed; border-radius: 3px 3px 0 0; min-width: 4px; }
+    .bar:last-child { background: #1e4b98; }
+    dl { display: grid; grid-template-columns: 1fr auto; gap: 7px; margin: 18px 0; }
+    dt { color: #52657c; } dd { margin: 0; font-weight: 650; }
+    @media (max-width: 760px) { main { grid-template-columns: 1fr; margin-top: 18px; } section { padding: 19px; } }
+  </style>
+</head>
+<body>
+<header><h1>Order Desk</h1><p>Ask the customer API a question, then explore a simple order forecast.</p></header>
+<main>
+  <section>
+    <h2>Ask about orders</h2>
+    <form id="ask-form">
+      <label for="question">Your question</label>
+      <textarea id="question" maxlength="2000" required placeholder="Show me all orders where the buyer was located in Ohio and total value was over 500"></textarea>
+      <button class="primary" id="ask-button" type="submit">Ask the agent</button>
+    </form>
+    <div class="examples" aria-label="Example questions">
+      <button type="button" class="example" data-question="Show me all orders where the buyer was located in Ohio and total value was over 500">Ohio orders over $500</button>
+      <button type="button" class="example" data-question="What was the total sales volume from computer peripherals?">Computer peripherals</button>
+    </div>
+    <h2 style="margin-top: 28px">Answer</h2>
+    <div id="answer" class="result" role="status" aria-live="polite">Ask a question to see the result.</div>
+    <p class="subtle">The model interprets your question. Python parses the orders and calculates the answer.</p>
+  </section>
+  <section>
+    <h2>Next order forecast</h2>
+    <p class="subtle">A linear regression on past order IDs and order totals. This does not call the language model.</p>
+    <div id="prediction" class="stat">Loading…</div>
+    <div id="forecast-subtitle" class="subtle"></div>
+    <div id="bars" class="bars" role="img" aria-label="Recent order totals"></div>
+    <dl>
+      <dt>Holdout mean absolute error</dt><dd id="mae">—</dd>
+      <dt>Constant-mean baseline error</dt><dd id="baseline">—</dd>
+      <dt>Train / holdout orders</dt><dd id="split">—</dd>
+    </dl>
+    <p id="caution" class="subtle">Forecasts from randomly generated data can be unreliable.</p>
+    <button class="example" id="refresh" type="button">Refresh forecast</button>
+  </section>
+</main>
+<script>
+  const money = value => new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}).format(value);
+  const form = document.getElementById('ask-form');
+  const question = document.getElementById('question');
+  const answer = document.getElementById('answer');
+  const askButton = document.getElementById('ask-button');
+
+  form.addEventListener('submit', async event => {
+    event.preventDefault();
+    askButton.disabled = true;
+    answer.textContent = 'Working on your question…';
+    try {
+      const response = await fetch('/api/ask', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({question: question.value})});
+      const data = await response.json();
+      // Answers are text, so order names can't become markup on the page.
+      answer.textContent = data.answer || data.error || 'No answer returned.';
+    } catch (error) {
+      answer.textContent = 'Unable to reach the local agent: ' + error.message;
+    } finally {
+      askButton.disabled = false;
+    }
+  });
+  document.querySelectorAll('[data-question]').forEach(button => button.addEventListener('click', () => {
+    question.value = button.dataset.question;
+    form.requestSubmit();
+  }));
+
+  async function loadForecast() {
+    const prediction = document.getElementById('prediction');
+    prediction.textContent = 'Loading…';
+    try {
+      const response = await fetch('/api/forecast');
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Forecast unavailable');
+      prediction.textContent = money(data.predicted_total);
+      document.getElementById('forecast-subtitle').textContent = 'Predicted total for order #' + data.next_order_id;
+      document.getElementById('mae').textContent = money(data.holdout_mae);
+      document.getElementById('baseline').textContent = money(data.baseline_mae);
+      document.getElementById('split').textContent = data.training_orders + ' / ' + data.holdout_orders;
+      document.getElementById('caution').textContent = data.caution;
+      const bars = document.getElementById('bars');
+      bars.replaceChildren();
+      const maximum = Math.max(1, data.predicted_total, ...data.recent_orders.map(row => row.total));
+      // The dark bar at the end is the estimate; the lighter bars are actual orders.
+      for (const row of [...data.recent_orders, {order_id: data.next_order_id, total: data.predicted_total}]) {
+        const bar = document.createElement('div');
+        bar.className = 'bar';
+        bar.style.height = (Math.max(2, row.total / maximum * 100)) + '%';
+        bar.title = 'Order #' + row.order_id + ': ' + money(row.total);
+        bars.appendChild(bar);
+      }
+      bars.setAttribute('aria-label', 'Last ' + data.recent_orders.length + ' actual order totals followed by the predicted next order total');
+    } catch (error) {
+      prediction.textContent = 'Unavailable';
+      document.getElementById('caution').textContent = error.message;
+    }
+  }
+  document.getElementById('refresh').addEventListener('click', loadForecast);
+  loadForecast();
+</script>
+</body>
+</html>

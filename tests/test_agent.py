@@ -13,7 +13,7 @@ def plan(**changes):
 
 class OrderAgentTests(unittest.TestCase):
     def setUp(self):
-        # The $500.00 order catches an accidental >= in the "over 500" filter.
+        # Exactly $500 catches an accidental >= in the "over 500" filter.
         self.orders = [
             parse_order("Order 100: Items=monitor, notebook; Total=$500.00; Location=Columbus, OH; Buyer=Sarah Davis"),
             parse_order("Order 101: Buyer=Mike Liu, Location=Cleveland, OH, Total=$1,200.50, Items=mouse, webcam"),

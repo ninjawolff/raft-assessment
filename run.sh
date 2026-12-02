@@ -20,9 +20,9 @@ fi
 
 "$python_bin" dummy_customer_api.py >/dev/null 2>&1 &
 api_pid=$!
-# Stop the API when the question session ends, even on Ctrl+C.
+# Stop the sample API when the UI or CLI exits.
 trap 'kill "$api_pid" 2>/dev/null || true' EXIT
-# The agent needs the API ready before it asks its first question.
+# Wait for the API before launching anything that needs order data.
 for _ in $(seq 1 40); do
     if ! kill -0 "$api_pid" 2>/dev/null; then
         echo 'Could not start API on port 5001 (is it already in use?).' >&2
@@ -38,4 +38,10 @@ if [[ "${exec_python:-0}" != 1 ]]; then
     echo 'API did not become ready.' >&2
     exit 1
 fi
-"$python_bin" agent.py "$@"
+if [[ "${1:-}" == "--cli" ]]; then
+    shift
+    "$python_bin" agent.py "$@"
+else
+    echo 'Open http://127.0.0.1:8000 in your browser. Press Ctrl+C to stop.'
+    "$python_bin" web_app.py
+fi

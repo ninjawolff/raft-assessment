@@ -33,7 +33,7 @@ def generate_order(order_id: int) -> str:
     )
 
 
-# Make the sample once at startup so repeated questions see the same orders.
+# Generate once so two questions in the same session see the same sample.
 ORDERS = [generate_order(100 + i) for i in range(100)]
 
 
