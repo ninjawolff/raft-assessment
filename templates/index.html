@@ -32,6 +32,15 @@
     .bar:last-child { background: #1e4b98; }
     dl { display: grid; grid-template-columns: 1fr auto; gap: 7px; margin: 18px 0; }
     dt { color: #52657c; } dd { margin: 0; font-weight: 650; }
+    .full { grid-column: 1 / -1; }
+    .evidence { margin-top: 18px; border-top: 1px solid #dbe5f1; padding-top: 13px; }
+    .evidence summary { cursor: pointer; font-weight: 700; }
+    .table-wrap { max-height: 330px; overflow: auto; border: 1px solid #dbe5f1; border-radius: 8px; }
+    table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e3eaf3; }
+    th { background: #f4f8fd; position: sticky; top: 0; }
+    .quality-stats { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
+    .quality-stats span { padding: 8px 12px; border-radius: 8px; background: #f4f8fd; }
     @media (max-width: 760px) { main { grid-template-columns: 1fr; margin-top: 18px; } section { padding: 19px; } }
   </style>
 </head>
@@ -51,6 +60,15 @@
     </div>
     <h2 style="margin-top: 28px">Answer</h2>
     <div id="answer" class="result" role="status" aria-live="polite">Ask a question to see the result.</div>
+    <details id="evidence" class="evidence" hidden>
+      <summary id="evidence-title">Evidence</summary>
+      <p id="evidence-method" class="subtle"></p>
+      <div class="table-wrap">
+        <table><thead><tr><th>Order</th><th>Buyer</th><th>Location</th><th>Total</th><th>Items</th></tr></thead>
+          <tbody id="evidence-rows"></tbody></table>
+      </div>
+      <p id="evidence-empty" class="subtle" hidden>No matching order records.</p>
+    </details>
     <p class="subtle">The model interprets your question. Python parses the orders and calculates the answer.</p>
   </section>
   <section>
@@ -67,6 +85,17 @@
     <p id="caution" class="subtle">Forecasts from randomly generated data can be unreliable.</p>
     <button class="example" id="refresh" type="button">Refresh forecast</button>
   </section>
+  <section class="full">
+    <h2>Data quality</h2>
+    <p class="subtle">Every order is checked before a question or forecast is calculated. Bad records block calculations.</p>
+    <div id="quality-status" role="status" aria-live="polite">Checking customer API…</div>
+    <div class="quality-stats">
+      <span id="received">Received: —</span><span id="valid">Valid: —</span>
+      <span id="malformed">Malformed: —</span><span id="duplicates">Duplicate IDs: —</span>
+    </div>
+    <ul id="quality-errors"></ul>
+    <button class="example" id="refresh-quality" type="button">Recheck data</button>
+  </section>
 </main>
 <script>
   const money = value => new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}).format(value);
@@ -75,19 +104,43 @@
   const answer = document.getElementById('answer');
   const askButton = document.getElementById('ask-button');
 
+  function showEvidence(evidence) {
+    const panel = document.getElementById('evidence');
+    const rows = document.getElementById('evidence-rows');
+    rows.replaceChildren();
+    panel.hidden = false;
+    document.getElementById('evidence-title').textContent = `Evidence · ${evidence.matched_count} of ${evidence.scanned_count} orders`;
+    document.getElementById('evidence-method').textContent =
+      `Filters: ${evidence.filters.join(', ') || 'none'}. ${evidence.calculation}`;
+    document.getElementById('evidence-empty').hidden = evidence.orders.length > 0;
+    for (const order of evidence.orders) {
+      const tr = document.createElement('tr');
+      const values = ['#' + order.order_id, order.buyer, order.location, money(Number(order.total)), order.items.join(', ')];
+      for (const value of values) {
+        const td = document.createElement('td');
+        td.textContent = value;
+        tr.appendChild(td);
+      }
+      rows.appendChild(tr);
+    }
+  }
+
   form.addEventListener('submit', async event => {
     event.preventDefault();
     askButton.disabled = true;
     answer.textContent = 'Working on your question…';
+    document.getElementById('evidence').hidden = true;
     try {
       const response = await fetch('/api/ask', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({question: question.value})});
       const data = await response.json();
       // Answers are text, so order names can't become markup on the page.
       answer.textContent = data.answer || data.error || 'No answer returned.';
+      if (data.evidence) showEvidence(data.evidence);
     } catch (error) {
       answer.textContent = 'Unable to reach the local agent: ' + error.message;
     } finally {
       askButton.disabled = false;
+      loadQuality();
     }
   });
   document.querySelectorAll('[data-question]').forEach(button => button.addEventListener('click', () => {
@@ -126,6 +179,32 @@
     }
   }
   document.getElementById('refresh').addEventListener('click', loadForecast);
+
+  async function loadQuality() {
+    const status = document.getElementById('quality-status');
+    status.textContent = 'Checking customer API…';
+    try {
+      const response = await fetch('/api/data-quality');
+      const data = await response.json();
+      if (!response.ok) throw new Error(data.error || 'Data check unavailable');
+      status.textContent = data.status === 'ready' ? 'Ready: all records passed.' : 'Blocked: fix the records below before calculating answers.';
+      document.getElementById('received').textContent = 'Received: ' + data.total_records;
+      document.getElementById('valid').textContent = 'Valid: ' + data.valid_unique_records;
+      document.getElementById('malformed').textContent = 'Malformed: ' + data.malformed_records;
+      document.getElementById('duplicates').textContent = 'Duplicate IDs: ' + data.duplicate_ids;
+      const list = document.getElementById('quality-errors');
+      list.replaceChildren();
+      for (const issue of data.errors) {
+        const li = document.createElement('li');
+        li.textContent = `Row ${issue.row}: ${issue.message}`;
+        list.appendChild(li);
+      }
+    } catch (error) {
+      status.textContent = 'Unable to check data: ' + error.message;
+    }
+  }
+  document.getElementById('refresh-quality').addEventListener('click', loadQuality);
+  loadQuality();
   loadForecast();
 </script>
 </body>

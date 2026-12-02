@@ -4,7 +4,7 @@ import os
 
 from flask import Flask, jsonify, render_template, request
 
-from agent import AgentError, analyze, fetch_orders, plan_question
+from agent import AgentError, analyze_result, fetch_orders, fetch_raw_orders, inspect_raw_orders, plan_question
 from prediction import forecast_next_order
 
 app = Flask(__name__)
@@ -28,7 +28,17 @@ def ask():
         # A question needs the model's plan. An unsupported plan needs no API data.
         plan = plan_question(question.strip(), key)
         orders = [] if plan["operation"] == "unsupported" else fetch_orders()
-        return jsonify({"answer": analyze(orders, plan), "matched_operation": plan["operation"]})
+        result = analyze_result(orders, plan)
+        return jsonify({**result, "matched_operation": plan["operation"]})
+    except AgentError as exc:
+        return jsonify({"error": str(exc)}), 502
+
+
+@app.get("/api/data-quality")
+def data_quality():
+    try:
+        _, report = inspect_raw_orders(fetch_raw_orders())
+        return jsonify(report)
     except AgentError as exc:
         return jsonify({"error": str(exc)}), 502
 

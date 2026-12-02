@@ -1,7 +1,9 @@
 import unittest
 from decimal import Decimal
 
-from agent import AgentError, analyze, parse_order, validate_plan
+from unittest.mock import patch
+
+from agent import AgentError, analyze, analyze_result, fetch_orders, inspect_raw_orders, parse_order, validate_plan
 
 
 def plan(**changes):
@@ -32,6 +34,27 @@ class OrderAgentTests(unittest.TestCase):
         self.assertIn("2 matching orders; 3 matching item entries", result)
         self.assertIn("$1,700.50", result)
         self.assertIn("cannot be calculated", result)
+
+    def test_evidence_uses_the_same_filtered_orders_as_the_total(self):
+        result = analyze_result(self.orders, plan(operation="summary", state="OH", total_gt=500))
+        self.assertEqual([row["order_id"] for row in result["evidence"]["orders"]], ["101"])
+        self.assertEqual(result["evidence"]["total_order_value"], "1200.50")
+        self.assertEqual(result["evidence"]["scanned_count"], 3)
+        self.assertEqual(result["evidence"]["matched_count"], 1)
+
+    def test_quality_reports_every_problem_and_blocks_answers(self):
+        raw = ["Order 100: Buyer=Sarah; Location=Columbus, OH; Total=$25; Items=mouse",
+               "Order 100: Buyer=Mike; Location=Denver, CO; Total=$30; Items=desk",
+               "Order 102: Buyer=Alex; Location=Austin, TX; Total=bad; Items=monitor"]
+        orders, report = inspect_raw_orders(raw)
+        self.assertEqual(len(orders), 1)
+        self.assertEqual(report["status"], "blocked")
+        self.assertEqual(report["malformed_records"], 1)
+        self.assertEqual(report["duplicate_ids"], 1)
+        self.assertEqual([item["row"] for item in report["errors"]], [2, 3])
+        with patch("agent.fetch_raw_orders", return_value=raw):
+            with self.assertRaises(AgentError):
+                fetch_orders()
 
     def test_unknown_fields_and_bad_numbers_are_rejected(self):
         with self.assertRaises(AgentError):

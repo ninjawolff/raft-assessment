@@ -54,6 +54,17 @@ class WebAppTests(unittest.TestCase):
             response = self.client.post("/api/ask", json={"question": "How many Ohio orders over 100?"})
         self.assertEqual(response.status_code, 200)
         self.assertIn("4 matching orders", response.get_json()["answer"])
+        self.assertEqual(len(response.get_json()["evidence"]["orders"]), 4)
+        self.assertEqual(response.get_json()["evidence"]["scanned_count"], 30)
+
+    def test_data_quality_endpoint_reports_bad_rows(self):
+        raw = ["Order 100: Buyer=Alex; Location=Miami, FL; Total=$25; Items=mouse",
+               "Order 100: Buyer=Alex; Location=Miami, FL; Total=$30; Items=mouse"]
+        with patch("web_app.fetch_raw_orders", return_value=raw):
+            response = self.client.get("/api/data-quality")
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.get_json()["status"], "blocked")
+        self.assertEqual(response.get_json()["duplicate_ids"], 1)
 
     def test_rejects_empty_question_before_calling_model(self):
         response = self.client.post("/api/ask", json={"question": ""})

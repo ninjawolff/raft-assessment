@@ -97,7 +97,7 @@ def parse_order(raw: str | dict) -> Order:
                  buyer.strip(), location.strip(), total, tuple(i.strip() for i in items))
 
 
-def fetch_orders(url: str = API_URL) -> list[Order]:
+def fetch_raw_orders(url: str = API_URL) -> list:
     request = Request(url, headers={"Accept": "application/json"})
     try:
         with urlopen(request, timeout=15) as response:
@@ -110,10 +110,47 @@ def fetch_orders(url: str = API_URL) -> list[Order]:
         raw_orders = payload
     if not isinstance(raw_orders, list):
         raise AgentError("Customer API did not return an orders list")
-    # A skipped bad record could make a count or total look plausible but wrong.
-    orders = [parse_order(raw) for raw in raw_orders]
-    if len({order.order_id for order in orders}) != len(orders):
-        raise AgentError("Customer API returned duplicate order IDs")
+    return raw_orders
+
+
+def inspect_raw_orders(raw_orders: list) -> tuple[list[Order], dict]:
+    """Check every record; report problems without hiding them from the UI."""
+    orders: list[Order] = []
+    seen: set[str] = set()
+    errors: list[dict] = []
+    malformed = duplicates = 0
+    for index, raw in enumerate(raw_orders, start=1):
+        try:
+            order = parse_order(raw)
+        except AgentError as exc:
+            malformed += 1
+            errors.append({"row": index, "message": str(exc)})
+            continue
+        if order.order_id in seen:
+            duplicates += 1
+            errors.append({"row": index, "message": f"Duplicate order ID {order.order_id}"})
+            continue
+        seen.add(order.order_id)
+        orders.append(order)
+    report = {
+        "status": "blocked" if malformed or duplicates else "ready",
+        "total_records": len(raw_orders),
+        "valid_unique_records": len(orders),
+        "malformed_records": malformed,
+        "duplicate_ids": duplicates,
+        "errors": errors,
+    }
+    return orders, report
+
+
+def fetch_orders(url: str = API_URL) -> list[Order]:
+    orders, report = inspect_raw_orders(fetch_raw_orders(url))
+    # A skipped bad record could make a count or sum look plausible but wrong.
+    if report["status"] != "ready":
+        raise AgentError(
+            f"Customer data contains {report['malformed_records']} malformed record(s) and "
+            f"{report['duplicate_ids']} duplicate ID(s); open Data quality for details."
+        )
     return orders
 
 
@@ -200,10 +237,14 @@ def validate_plan(plan: object) -> dict:
     return plan
 
 
-def analyze(orders: list[Order], plan: dict) -> str:
+def analyze_result(orders: list[Order], plan: dict) -> dict:
     plan = validate_plan(plan)
     if plan["operation"] == "unsupported":
-        return f"I can't answer that from these order fields: {plan['reason']}"
+        return {
+            "answer": f"I can't answer that from these order fields: {plan['reason']}",
+            "evidence": {"scanned_count": 0, "matched_count": 0, "filters": [],
+                         "orders": [], "calculation": "No orders consulted."},
+        }
     filtered = []
     for order in orders:
         state = STATE_RE.search(order.location)
@@ -233,33 +274,58 @@ def analyze(orders: list[Order], plan: dict) -> str:
     if plan["item"]: filters.append(f"item {plan['item']}")
     if plan["category"]: filters.append("category computer peripherals")
     heading = f"Filters: {', '.join(filters) if filters else 'none'}."
+    evidence = {
+        "scanned_count": len(orders), "matched_count": len(filtered),
+        "filters": filters,
+        "orders": [{"order_id": order.order_id, "buyer": order.buyer,
+                    "location": order.location, "total": str(order.total),
+                    "items": list(order.items)} for order in filtered],
+    }
     if not filtered:
-        return f"{heading}\nNo matching orders."
+        evidence["calculation"] = "No orders matched the filters."
+        return {"answer": f"{heading}\nNo matching orders.", "evidence": evidence}
 
     if plan["operation"] == "list":
         lines = [f"{heading} {len(filtered)} matching order(s):"]
         for order in filtered:
             lines.append(f"- #{order.order_id} | {order.buyer} | {order.location} | ${order.total:,.2f} | {', '.join(order.items)}")
-        return "\n".join(lines)
+        evidence["calculation"] = "Listed all matching order IDs."
+        return {"answer": "\n".join(lines), "evidence": evidence}
 
     total = sum((o.total for o in filtered), Decimal("0"))
+    evidence["total_order_value"] = str(total)
     if plan["category"] or plan["item"]:
         matching_lines = sum(sum(1 for i in o.items if
             (i.casefold() in PERIPHERALS if plan["category"] else i.casefold() == plan["item"].strip().casefold()))
             for o in filtered)
+        evidence["matching_item_entries"] = matching_lines
+        evidence["calculation"] = "Sum of entire matching orders; item prices are unavailable."
         # These dollar values cover whole baskets; the API has no item prices.
-        return (f"{heading}\n{len(filtered)} matching orders; {matching_lines} matching item entries. "
-                f"Combined value of those entire orders: ${total:,.2f}. "
-                "Item-specific sales revenue cannot be calculated: the API provides only order totals, not item prices.")
-    return f"{heading}\n{len(filtered)} matching orders. Total order value: ${total:,.2f}."
+        answer = (f"{heading}\n{len(filtered)} matching orders; {matching_lines} matching item entries. "
+                  f"Combined value of those entire orders: ${total:,.2f}. "
+                  "Item-specific sales revenue cannot be calculated: the API provides only order totals, not item prices.")
+        return {"answer": answer, "evidence": evidence}
+    evidence["calculation"] = "Sum of totals for all matching orders."
+    return {"answer": f"{heading}\n{len(filtered)} matching orders. Total order value: ${total:,.2f}.",
+            "evidence": evidence}
+
+
+def analyze(orders: list[Order], plan: dict) -> str:
+    """Keep the string result for callers that only need the answer."""
+    return analyze_result(orders, plan)["answer"]
 
 
 def main() -> int:
     parser = argparse.ArgumentParser(description="Ask natural-language questions about customer orders")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--quality", action="store_true", help="Check all customer orders for bad or duplicate records")
+    modes.add_argument("--forecast", action="store_true", help="Predict the next order total and show holdout errors")
     parser.add_argument("question", nargs="*", help="Question to answer, or omit for interactive mode")
     args = parser.parse_args()
+    if (args.quality or args.forecast) and args.question:
+        parser.error("--quality and --forecast do not take a question")
     key = os.getenv("OPENROUTER_API_KEY", "")
-    if not key:
+    if not key and not (args.quality or args.forecast):
         print("Set OPENROUTER_API_KEY to your OpenRouter key first.", file=sys.stderr)
         return 2
 
@@ -267,12 +333,32 @@ def main() -> int:
         if len(question) > 2000:
             raise AgentError("Question is too long (maximum 2,000 characters)")
         plan = plan_question(question, key)
-        if plan["operation"] == "unsupported":
-            print(analyze([], plan))
-        else:
-            print(analyze(fetch_orders(), plan))
+        orders = [] if plan["operation"] == "unsupported" else fetch_orders()
+        result = analyze_result(orders, plan)
+        print(result["answer"])
+        ids = ", ".join("#" + row["order_id"] for row in result["evidence"]["orders"])
+        print(f"Evidence: {ids or 'no matching order IDs'}; "
+              f"{result['evidence']['scanned_count']} orders checked. "
+              f"{result['evidence']['calculation']}")
 
     try:
+        if args.quality:
+            _, report = inspect_raw_orders(fetch_raw_orders())
+            print(f"Data quality: {report['status']}; {report['total_records']} records received, "
+                  f"{report['valid_unique_records']} valid unique orders, "
+                  f"{report['malformed_records']} malformed, {report['duplicate_ids']} duplicate IDs.")
+            for error in report["errors"]:
+                print(f"Row {error['row']}: {error['message']}")
+            return 0 if report["status"] == "ready" else 1
+        if args.forecast:
+            from prediction import forecast_next_order
+            result = forecast_next_order(fetch_orders())
+            print(f"Predicted total for order #{result['next_order_id']}: ${result['predicted_total']:,.2f}")
+            print(f"Holdout error: ${result['holdout_mae']:,.2f}; "
+                  f"constant-mean baseline: ${result['baseline_mae']:,.2f}; "
+                  f"train/holdout orders: {result['training_orders']}/{result['holdout_orders']}.")
+            print(result["caution"])
+            return 0
         if args.question:
             answer(" ".join(args.question))
         else:

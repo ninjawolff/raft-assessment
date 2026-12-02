@@ -1,91 +1,120 @@
 # Raft order agent challenge
 
-A natural-language agent over the supplied dummy customer API with a browser
-interface and a small traditional predictive model. The OpenRouter model
-interprets the question into a constrained JSON plan. Python parses every
-order, applies exact filters, performs the arithmetic, and formats the answer.
+Ask questions about the dummy customer API through a browser or the CLI. The
+OpenRouter model turns each question into a small, validated query plan. Python
+parses the orders, filters them, and performs the calculations. The browser also
+shows the source orders, data quality, and a simple forecast.
 
-## Run
+## Setup and one-command run
 
-Requires Python 3.10+ and an OpenRouter API key. From this directory:
+Requires Python 3.10+, Bash, and an OpenRouter key. In the extracted
+`raft-order-agent` directory:
 
 ```bash
 export OPENROUTER_API_KEY='your-key-here'
 ./run.sh
 ```
 
-The launcher installs Flask into a local virtual environment on first run if
-it isn't already installed. Subsequent runs use the existing installation.
-Open **http://127.0.0.1:8000** in your browser. Click either sample question
-or type your own. The right panel displays the next-order forecast; refreshing
-the forecast does not incur an OpenRouter call. Press Ctrl+C to stop both the
-browser app and the dummy customer API.
+The key stays in your terminal environment; do not add it to the repository.
+On Windows, use WSL for the Bash launcher. If Flask is missing, the launcher
+creates `.venv` and installs `requirements.txt` there. It starts the sample API
+on `127.0.0.1:5001` and the web app on `127.0.0.1:8000`. Press Ctrl+C to stop
+both. A second run starts with a newly generated sample of orders.
 
-For the command-line interface, use `--cli`. You can ask at its `orders>` prompt
-or supply a single question:
+If you have the challenge's original `dummy_customer_api.py`, replace the
+included file before running. The bundled file is a compatible demo recreated
+from the screenshot, not the original source. The agent accepts `raw_orders`
+and unstructured order strings from the challenge API.
+
+## Browser UI
+
+Open **http://127.0.0.1:8000** after running `./run.sh`.
+
+1. Type an order question and click **Ask the agent**, or click an example:
+   - `Show me all orders where the buyer was located in Ohio and total value was over 500`
+   - `What was the total sales volume from computer peripherals?`
+2. Open **Evidence** below the answer to see filters, the calculation, and
+   every matching order ID with its buyer, location, total, and items. An empty
+   result shows zero matches; an unsupported question says no orders were read.
+3. Read **Next order forecast** for the predicted next total, the recent-order
+   chart, and held-out error beside a constant-mean baseline. Click **Refresh
+   forecast** to recalculate without an OpenRouter call.
+4. Read **Data quality** to see records received, valid unique orders,
+   malformed records, and duplicate IDs. Click **Recheck data** to read the API
+   again. If records are bad or duplicated, questions and forecasts stop
+   instead of silently using a partial set.
+
+The UI checks quality on page load and after each question. It shows order data
+as text rather than interpreting it as HTML.
+
+## Command-line interface
+
+The same launcher starts the API for the CLI. Use a single quoted question or
+enter interactive mode:
 
 ```bash
-./run.sh --cli
 ./run.sh --cli 'Show me all orders where the buyer was located in Ohio and total value was over 500'
 ./run.sh --cli 'What was the total sales volume from computer peripherals?'
+./run.sh --cli
 ```
 
-The launcher starts and stops the local API. If you received the challenge's
-original `dummy_customer_api.py`, replace the included demo file with the
-original; the agent accepts its `raw_orders` response and unstructured strings.
-The demo file is a compatible stand-in reconstructed from the screenshot, not
-the challenge's original source. Every server startup generates new orders.
+In interactive mode, type questions at `orders>` and enter `exit` to quit.
+Every answer includes the matching order IDs and the number of orders checked.
+To access the other features from the CLI:
 
-### Architecture
+```bash
+./run.sh --cli --quality
+./run.sh --cli --forecast
+```
+
+`--quality` prints record counts and each bad row; it exits with an error if
+the data is blocked. `--forecast` prints the predicted total, holdout error,
+baseline error, and a caution about random sample data. Neither command calls
+OpenRouter. Each launcher run creates a new sample, so ask both comparison
+questions in the **same interactive session** if you want the same orders.
+
+## What the numbers mean
+
+The customer API names items but gives no per-item prices or categories. The
+`PERIPHERALS` set in `agent.py` defines which items count as peripherals. For
+an item or category question, the agent reports the number of matching orders,
+matching item entries, and the combined value of **entire matching orders**.
+That last figure is not item-specific revenue. The Evidence panel shows the
+orders that went into the calculation.
+
+`prediction.py` fits a linear regression to numeric order IDs and order
+totals. It holds out the newest 20% of orders to measure mean absolute error,
+compares that with a constant-mean prediction, then fits all orders for the
+next-order estimate. It caps negative estimates at zero. Random demo data may
+have no useful trend; a model that fails to beat the baseline is not a sound
+forecast for real decisions.
+
+## Design and tests
 
 ```mermaid
 flowchart TD
-    UI[Browser or CLI question] --> L[OpenRouter plan]
-    L --> V[Validate plan]
-    V --> A[Customer API]
-    A --> P[Parse and calculate]
-    P --> R[Answer]
-    A --> M[Linear regression forecast]
-    M --> UI
+    Q[Browser or CLI question] --> L[OpenRouter query plan]
+    L --> V[Validate fields and values]
+    V --> D[Customer API and data checks]
+    D --> C[Filter and calculate]
+    C --> E[Answer and order evidence]
+    D --> F[Regression forecast]
 ```
 
-The model receives a schema and the question, **never the customer data**.
-Validation rejects unknown fields, invalid operators, invalid numbers, and
-unsupported categories. The customer API response is fully parsed before
-any answer, so malformed orders cannot silently change aggregates. Every
-question retrieves the current API data. This avoids assuming a fixed sample
-when the backend generates random orders or changes between requests.
+The model sees the question and permitted plan fields, not the customer data.
+Unknown fields and invalid numbers are rejected. Every order is parsed and
+checked for duplicate IDs before calculating any answer or forecast.
 
-The `computer_peripherals` category uses the explicit `PERIPHERALS` set in
-`agent.py`; edit that set if your intended category differs. An order's `Items`
-field lists product names but does not give individual prices. Accordingly,
-for item or category queries the agent reports matching orders, matching item
-entries, and the **combined value of entire matching orders**. It explicitly
-does not claim that value is item-specific sales revenue.
+After the first launcher run has installed Flask, run the tests with:
 
-## Above and beyond
+```bash
+.venv/bin/python -m unittest discover -s tests -v
+```
 
-**Simple user interface:** `web_app.py` serves a responsive page from
-`templates/index.html`. It includes a question box, two example buttons, the
-answer, a recent-order chart, a forecast, and its measured errors. The
-interface renders server answers as text to prevent HTML injection.
+If Flask is installed in your main Python environment and no `.venv` was
+created, use `python -m unittest discover -s tests -v`. Tests mock the model,
+so a live OpenRouter request still requires your key.
 
-**Traditional predictive model:** `prediction.py` fits ordinary least squares
-to numeric order ID versus total order value, using only Python's standard
-library. It reserves the newest 20% of orders as a holdout and reports mean
-absolute error beside a constant-mean baseline. It then trains on all orders
-and predicts the next order's total; negative forecasts are capped at zero.
-The model uses order IDs as sequence positions, not dates or item prices. This
-is a demonstration on random dummy data: if holdout error is as high as or
-higher than the baseline, the linear trend is not useful. The predictor does
-not claim to estimate peripheral revenue. The browser endpoint is
-`GET /api/forecast` and does not use the LLM.
-
-Run deterministic local checks with `.venv/bin/python -m unittest discover -s tests -v`
-after the launcher creates the virtual environment. If Flask is installed in
-your main Python environment, `python -m unittest discover -s tests -v` works too.
-Live OpenRouter calls require your key and are not part of these tests.
-
-If you run your own customer API separately, set `CUSTOMER_API_URL` to its
-orders endpoint and run `python web_app.py` or `python agent.py`. The launcher
-is intended for the bundled challenge API on port 5001.
+To connect to an already running customer API instead of starting the bundled
+one, set `CUSTOMER_API_URL` to its orders endpoint and run `python web_app.py`
+or `python agent.py`. The `run.sh` launcher is designed for the bundled API.
