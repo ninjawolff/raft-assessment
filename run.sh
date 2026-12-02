@@ -2,11 +2,6 @@
 set -euo pipefail
 cd "$(dirname "$0")"
 
-if [[ -z "${OPENROUTER_API_KEY:-}" ]]; then
-    echo 'Set OPENROUTER_API_KEY first (export OPENROUTER_API_KEY="your-key").' >&2
-    exit 2
-fi
-
 python_bin=python
 if ! python -c 'import flask' 2>/dev/null; then
     if [[ ! -x .venv/bin/python ]]; then

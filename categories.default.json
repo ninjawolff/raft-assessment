@@ -1,0 +1,10 @@
+{
+  "computer_peripherals": [
+    "monitor", "ultrawide monitor", "keyboard", "mechanical keyboard",
+    "mouse", "wireless mouse", "trackball", "webcam", "microphone",
+    "headphones", "speakers", "docking station", "graphics tablet",
+    "external hard drive", "usb drive", "printer", "laser printer",
+    "scanner", "conference phone", "video conferencing camera",
+    "projector", "projector screen", "presentation clicker"
+  ]
+}

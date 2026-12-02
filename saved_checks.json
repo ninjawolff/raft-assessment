@@ -1,0 +1,27 @@
+{
+  "description": "Fixed orders and hand-calculated answers for the two challenge questions.",
+  "orders": [
+    "Order 100: Buyer=Sarah Davis; Location=Columbus, OH; Total=$500.00; Items=monitor, notebook",
+    "Order 101: Buyer=Mike Liu; Location=Cleveland, OH; Total=$1,200.00; Items=mouse, webcam",
+    "Order 102: Buyer=Rachel Turner; Location=Austin, TX; Total=$700.00; Items=desk",
+    "Order 103: Buyer=Emily Myers; Location=Cincinnati, OH; Total=$600.00; Items=keyboard, notebook",
+    "Order 104: Buyer=David Johnson; Location=Denver, CO; Total=$300.00; Items=printer, office chair"
+  ],
+  "checks": [
+    {
+      "name": "Ohio orders over $500",
+      "question": "Show me all orders where the buyer was located in Ohio and total value was over 500",
+      "plan": {"operation": "list", "state": "OH", "city": null, "buyer": null, "total_gt": 500, "total_lt": null, "item": null, "category": null, "reason": null},
+      "expected_order_ids": ["101", "103"],
+      "expected_whole_order_total": "1800.00"
+    },
+    {
+      "name": "Computer peripheral volume",
+      "question": "What was the total sales volume from computer peripherals?",
+      "plan": {"operation": "summary", "state": null, "city": null, "buyer": null, "total_gt": null, "total_lt": null, "item": null, "category": "computer_peripherals", "reason": null},
+      "expected_order_ids": ["100", "101", "103", "104"],
+      "expected_whole_order_total": "2600.00",
+      "expected_item_entries": 5
+    }
+  ]
+}

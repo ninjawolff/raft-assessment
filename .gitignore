@@ -2,3 +2,6 @@
 __pycache__/
 *.pyc
 .env
+categories.json
+categories.json.tmp
+order_history.sqlite3*

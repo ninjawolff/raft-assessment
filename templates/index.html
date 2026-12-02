@@ -33,21 +33,91 @@
     dl { display: grid; grid-template-columns: 1fr auto; gap: 7px; margin: 18px 0; }
     dt { color: #52657c; } dd { margin: 0; font-weight: 650; }
     .full { grid-column: 1 / -1; }
-    .evidence { margin-top: 18px; border-top: 1px solid #dbe5f1; padding-top: 13px; }
-    .evidence summary { cursor: pointer; font-weight: 700; }
-    .table-wrap { max-height: 330px; overflow: auto; border: 1px solid #dbe5f1; border-radius: 8px; }
-    table { border-collapse: collapse; width: 100%; font-size: .9rem; }
-    th, td { text-align: left; padding: 8px 10px; border-bottom: 1px solid #e3eaf3; }
-    th { background: #f4f8fd; position: sticky; top: 0; }
+    .evidence { background: white; border: 1px solid #dbe5f1; border-radius: 15px; padding: 24px; box-shadow: 0 4px 22px #1d385010; }
+    .evidence summary { cursor: pointer; font-weight: 700; font-size: 1.15rem; }
+    .evidence summary:focus-visible { outline: 3px solid #6da6fa; outline-offset: 3px; }
+    .table-wrap { max-height: 480px; overflow: auto; border: 1px solid #dbe5f1; border-radius: 8px; }
+    table { border-collapse: separate; border-spacing: 0; width: 100%; min-width: 700px; font-size: .93rem; line-height: 1.45; }
+    th, td { text-align: left; vertical-align: top; padding: 12px 14px; border-bottom: 1px solid #e3eaf3; overflow-wrap: anywhere; }
+    th { background: #eaf1fb; position: sticky; top: 0; z-index: 1; color: #334d6e; }
+    tbody tr:nth-child(even) { background: #f7f9fd; }
+    tbody tr:hover { background: #edf5ff; }
+    th:nth-child(1), td:nth-child(1) { width: 10%; font-weight: 700; white-space: nowrap; }
+    th:nth-child(2), td:nth-child(2) { width: 18%; }
+    th:nth-child(3), td:nth-child(3) { width: 18%; }
+    th:nth-child(4), td:nth-child(4) { width: 14%; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+    th:nth-child(5), td:nth-child(5) { width: 40%; }
     .quality-stats { display: flex; flex-wrap: wrap; gap: 12px; margin: 16px 0; }
     .quality-stats span { padding: 8px 12px; border-radius: 8px; background: #f4f8fd; }
-    @media (max-width: 760px) { main { grid-template-columns: 1fr; margin-top: 18px; } section { padding: 19px; } }
+    .topbar { display: flex; gap: 16px; align-items: start; justify-content: space-between; }
+    .topbar button { padding: 8px 12px; color: white; background: transparent; border: 1px solid #9eb9d8; white-space: nowrap; }
+    nav { display: flex; gap: 13px; flex-wrap: wrap; margin-top: 20px; }
+    nav a { color: #dbeaff; text-decoration: none; font-weight: 600; }
+    nav a:hover, nav a:focus-visible { text-decoration: underline; }
+    .secondary { border: 1px solid #9db4cd; background: #f4f8fd; color: #174579; padding: 10px 13px; }
+    .form-row { display: flex; gap: 9px; flex-wrap: wrap; align-items: end; margin: 12px 0; }
+    .form-row label { margin: 0; flex: 1; min-width: 200px; }
+    .form-row input { display: block; width: 100%; margin-top: 6px; padding: 10px; border-radius: 8px; border: 1px solid #9db4cd; font: inherit; }
+    .form-row button { margin-bottom: 1px; }
+    .category-list { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 320px), 1fr)); gap: 14px; margin-top: 16px; }
+    .category-card { border: 1px solid #dbe5f1; border-radius: 10px; padding: 15px; background: #f7f9fd; }
+    .category-card h3 { margin: 0 0 5px; font-size: 1.05rem; }
+    .category-card p { margin: 4px 0 10px; }
+    .item-list { display: flex; flex-wrap: wrap; gap: 7px; margin: 12px 0; }
+    .item-chip { background: #eaf1fb; border: 1px solid #d2dfef; border-radius: 6px; padding: 5px 7px; }
+    .item-chip button { border: 0; background: transparent; color: #174579; font-weight: 700; padding: 0 3px 0 7px; }
+    .checks-list { margin: 12px 0 18px; padding-left: 20px; }
+    .check-result { border-left: 4px solid #d26b54; background: #f7f9fd; border-radius: 5px; padding: 10px 12px; margin: 10px 0; }
+    .check-result.pass { border-color: #2a8c70; }
+    .check-result p { margin: 5px 0; }
+    .comparison { min-width: 440px; }
+    .comparison td:nth-child(n), .comparison th:nth-child(n) { width: auto; text-align: left; white-space: normal; }
+    .comparison td:nth-child(2), .comparison td:nth-child(3) { text-align: right; font-variant-numeric: tabular-nums; }
+    .best { font-weight: 700; color: #145a47; }
+    .history-actions { display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+    .history-entry { margin: 10px 0; padding: 10px 12px; border: 1px solid #dbe5f1; border-radius: 8px; }
+    .history-entry summary { cursor: pointer; font-weight: 650; }
+    .history-entry .table-wrap { margin-top: 12px; }
+    html[data-theme="dark"] { color-scheme: dark; color: #f0f5fd; background: #101927; }
+    html[data-theme="dark"] body { background: #101927; }
+    html[data-theme="dark"] header { background: #0d1726; }
+    html[data-theme="dark"] header p, html[data-theme="dark"] .subtle, html[data-theme="dark"] dt { color: #bfd0e5; }
+    html[data-theme="dark"] section, html[data-theme="dark"] .evidence { background: #1b293a; border-color: #354a62; box-shadow: none; }
+    html[data-theme="dark"] textarea, html[data-theme="dark"] input { background: #26384c; color: #f0f5fd; border-color: #6983a1; }
+    html[data-theme="dark"] .result, html[data-theme="dark"] .category-card, html[data-theme="dark"] .check-result, html[data-theme="dark"] .quality-stats span { background: #26384c; border-color: #354a62; }
+    html[data-theme="dark"] .example, html[data-theme="dark"] .secondary { background: #26384c; color: #d8e8ff; border-color: #6983a1; }
+    html[data-theme="dark"] .table-wrap, html[data-theme="dark"] tbody tr, html[data-theme="dark"] th, html[data-theme="dark"] td { border-color: #354a62; }
+    html[data-theme="dark"] th, html[data-theme="dark"] .item-chip { background: #31445d; color: #f0f5fd; border-color: #455c77; }
+    html[data-theme="dark"] tbody tr { background: #26384c; }
+    html[data-theme="dark"] tbody tr:nth-child(even) { background: #24364b; }
+    html[data-theme="dark"] tbody tr:hover { background: #304861; }
+    html[data-theme="dark"] .item-chip button, html[data-theme="dark"] tbody td::before { color: #d8e8ff; }
+    html[data-theme="dark"] .best { color: #8ee2bd; }
+    html[data-theme="dark"] .history-entry { border-color: #455c77; }
+    @media (max-width: 760px) {
+      main { grid-template-columns: 1fr; margin-top: 18px; }
+      section, .evidence { padding: 19px; }
+      .table-wrap { max-height: none; overflow: visible; border: 0; }
+      table { min-width: 0; }
+      thead { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
+      tbody, tbody tr { display: block; width: 100%; }
+      tbody tr { margin-bottom: 12px; padding: 5px 13px; border: 1px solid #dbe5f1; border-radius: 9px; background: #f7f9fd; }
+      tbody td:nth-child(n) { display: grid; width: 100%; grid-template-columns: 80px minmax(0, 1fr); gap: 10px; text-align: left; white-space: normal; padding: 8px 0; }
+      tbody td:last-child { border-bottom: 0; }
+      tbody td::before { content: attr(data-label); font-weight: 700; color: #52657c; }
+      .comparison { min-width: 0; }
+      .comparison td:nth-child(n) { text-align: left; }
+    }
   </style>
 </head>
 <body>
-<header><h1>Order Desk</h1><p>Ask the customer API a question, then explore a simple order forecast.</p></header>
+<header>
+  <div class="topbar"><div><h1>Order Desk</h1><p>Ask about orders, check the data, and explore a simple forecast.</p></div>
+    <button id="theme-toggle" type="button" aria-pressed="false">Dark mode</button></div>
+  <nav aria-label="Page sections"><a href="#ask">Ask</a><a href="#records">Records</a><a href="#forecast">Forecast</a><a href="#history">Order history</a><a href="#saved-checks">Saved checks</a><a href="#categories">Categories</a><a href="#quality">Data quality</a></nav>
+</header>
 <main>
-  <section>
+  <section id="ask">
     <h2>Ask about orders</h2>
     <form id="ask-form">
       <label for="question">Your question</label>
@@ -60,32 +130,66 @@
     </div>
     <h2 style="margin-top: 28px">Answer</h2>
     <div id="answer" class="result" role="status" aria-live="polite">Ask a question to see the result.</div>
-    <details id="evidence" class="evidence" hidden>
-      <summary id="evidence-title">Evidence</summary>
-      <p id="evidence-method" class="subtle"></p>
-      <div class="table-wrap">
-        <table><thead><tr><th>Order</th><th>Buyer</th><th>Location</th><th>Total</th><th>Items</th></tr></thead>
-          <tbody id="evidence-rows"></tbody></table>
-      </div>
-      <p id="evidence-empty" class="subtle" hidden>No matching order records.</p>
-    </details>
     <p class="subtle">The model interprets your question. Python parses the orders and calculates the answer.</p>
   </section>
-  <section>
+  <section id="forecast">
     <h2>Next order forecast</h2>
-    <p class="subtle">A linear regression on past order IDs and order totals. This does not call the language model.</p>
+    <p class="subtle">Compare a trend, the average, and the last observed order on the newest 20% of records. The lowest error determines the estimate. No model key needed.</p>
     <div id="prediction" class="stat">Loading…</div>
     <div id="forecast-subtitle" class="subtle"></div>
     <div id="bars" class="bars" role="img" aria-label="Recent order totals"></div>
-    <dl>
-      <dt>Holdout mean absolute error</dt><dd id="mae">—</dd>
-      <dt>Constant-mean baseline error</dt><dd id="baseline">—</dd>
-      <dt>Train / holdout orders</dt><dd id="split">—</dd>
-    </dl>
+    <p id="forecast-verdict" class="subtle"></p>
+    <p id="split" class="subtle"></p>
+    <div class="table-wrap"><table class="comparison" aria-label="Next order forecast comparison"><thead><tr><th>Method</th><th>Held-out MAE</th><th>Next estimate</th></tr></thead><tbody id="forecast-comparison"></tbody></table></div>
     <p id="caution" class="subtle">Forecasts from randomly generated data can be unreliable.</p>
     <button class="example" id="refresh" type="button">Refresh forecast</button>
   </section>
-  <section class="full">
+  <section id="history" class="full">
+    <h2>Order history</h2>
+    <p class="subtle">A checked copy is saved when the UI starts. Save the current API data again after it changes. Identical datasets are stored only once.</p>
+    <div class="history-actions"><button id="capture-history" type="button" class="secondary">Save current snapshot</button><button id="refresh-history" type="button" class="example">Refresh history</button></div>
+    <p id="history-status" role="status" aria-live="polite">Loading history…</p>
+    <h3>Next snapshot forecast</h3>
+    <p class="subtle">Available after 10 distinct snapshots. These samples are not cumulative revenue.</p>
+    <div id="history-prediction" class="stat">—</div>
+    <p id="history-verdict" class="subtle"></p>
+    <div id="history-comparison-wrap" class="table-wrap" hidden><table class="comparison" aria-label="Snapshot forecast comparison"><thead><tr><th>Method</th><th>Held-out MAE</th><th>Next estimate</th></tr></thead><tbody id="history-comparison"></tbody></table></div>
+    <p id="history-caution" class="subtle"></p>
+    <h3>Saved snapshots</h3>
+    <div id="history-list"></div>
+  </section>
+  <details id="records" class="full evidence" hidden>
+    <summary id="evidence-title">Records behind the answer</summary>
+    <p id="evidence-method" class="subtle"></p>
+    <div id="evidence-table" class="table-wrap">
+      <table aria-label="Orders used for this answer">
+        <thead><tr><th scope="col">Order</th><th scope="col">Buyer</th><th scope="col">Location</th><th scope="col">Total</th><th scope="col">Items</th></tr></thead>
+        <tbody id="evidence-rows"></tbody>
+      </table>
+    </div>
+    <p id="evidence-empty" class="subtle" hidden>No matching order records.</p>
+  </details>
+  <section id="saved-checks" class="full">
+    <h2>Saved question checks</h2>
+    <p class="subtle">The two challenge questions run against five fixed orders with hand-checked expected results. Offline checks test the calculations; live checks also test the OpenRouter query plan and make two model requests.</p>
+    <ul id="saved-checks-list" class="checks-list"><li>Loading saved questions…</li></ul>
+    <div class="form-row"><button id="run-offline-checks" type="button" class="secondary">Check calculations offline</button>
+      <button id="run-live-checks" type="button" class="primary">Check with OpenRouter</button></div>
+    <div id="checks-status" role="status" aria-live="polite"></div>
+    <div id="checks-results"></div>
+  </section>
+  <section id="categories" class="full">
+    <h2>Product categories</h2>
+    <p class="subtle">Edit which exact item names belong to each category. As you type, suggestions come from the current orders. Changes are saved locally and apply to future questions. The saved question checks keep their fixed fixture.</p>
+    <form id="create-category" class="form-row">
+      <label for="category-name">New category name<input id="category-name" required pattern="[a-z][a-z0-9_]{1,39}" placeholder="office_supplies" autocomplete="off"></label>
+      <button class="secondary" type="submit">Create category</button>
+    </form>
+    <div id="category-status" role="status" aria-live="polite"></div>
+    <datalist id="available-products"></datalist>
+    <div id="category-list" class="category-list"></div>
+  </section>
+  <section id="quality" class="full">
     <h2>Data quality</h2>
     <p class="subtle">Every order is checked before a question or forecast is calculated. Bad records block calculations.</p>
     <div id="quality-status" role="status" aria-live="polite">Checking customer API…</div>
@@ -99,25 +203,76 @@
 </main>
 <script>
   const money = value => new Intl.NumberFormat('en-US', {style: 'currency', currency: 'USD'}).format(value);
+  const themeToggle = document.getElementById('theme-toggle');
+  // Keep the choice on this browser; it never changes a server setting.
+  function setTheme(theme) {
+    document.documentElement.dataset.theme = theme;
+    themeToggle.textContent = theme === 'dark' ? 'Light mode' : 'Dark mode';
+    themeToggle.setAttribute('aria-pressed', String(theme === 'dark'));
+    try { localStorage.setItem('order-desk-theme', theme); } catch (_) { /* Private browsing may disable storage. */ }
+  }
+  let savedTheme;
+  try { savedTheme = localStorage.getItem('order-desk-theme'); } catch (_) { savedTheme = null; }
+  setTheme(savedTheme === 'dark' || savedTheme === 'light' ? savedTheme : (matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light'));
+  themeToggle.addEventListener('click', () => setTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark'));
   const form = document.getElementById('ask-form');
   const question = document.getElementById('question');
   const answer = document.getElementById('answer');
   const askButton = document.getElementById('ask-button');
 
   function showEvidence(evidence) {
-    const panel = document.getElementById('evidence');
+    const panel = document.getElementById('records');
     const rows = document.getElementById('evidence-rows');
     rows.replaceChildren();
     panel.hidden = false;
-    document.getElementById('evidence-title').textContent = `Evidence · ${evidence.matched_count} of ${evidence.scanned_count} orders`;
+    document.getElementById('evidence-title').textContent = `Records behind the answer · ${evidence.matched_count} of ${evidence.scanned_count} orders`;
     document.getElementById('evidence-method').textContent =
       `Filters: ${evidence.filters.join(', ') || 'none'}. ${evidence.calculation}`;
     document.getElementById('evidence-empty').hidden = evidence.orders.length > 0;
+    document.getElementById('evidence-table').hidden = evidence.orders.length === 0;
     for (const order of evidence.orders) {
       const tr = document.createElement('tr');
-      const values = ['#' + order.order_id, order.buyer, order.location, money(Number(order.total)), order.items.join(', ')];
-      for (const value of values) {
+      const fields = [
+        ['Order', '#' + order.order_id], ['Buyer', order.buyer],
+        ['Location', order.location], ['Total', money(Number(order.total))],
+        ['Items', order.items.join(', ')],
+      ];
+      for (const [label, value] of fields) {
         const td = document.createElement('td');
+        td.dataset.label = label;
+        td.textContent = value;
+        tr.appendChild(td);
+      }
+      rows.appendChild(tr);
+    }
+  }
+
+  // Use the same table layout for live answers and saved order records.
+  function renderOrderRows(rows, orders) {
+    rows.replaceChildren();
+    for (const order of orders) {
+      const tr = document.createElement('tr');
+      for (const [label, value] of [['Order', '#' + order.order_id], ['Buyer', order.buyer],
+        ['Location', order.location], ['Total', money(Number(order.total))], ['Items', order.items.join(', ')]]) {
+        const td = document.createElement('td');
+        td.dataset.label = label;
+        td.textContent = value;
+        tr.appendChild(td);
+      }
+      rows.appendChild(tr);
+    }
+  }
+
+  function renderComparison(target, comparison) {
+    const rows = document.getElementById(target);
+    rows.replaceChildren();
+    for (const method of comparison) {
+      const tr = document.createElement('tr');
+      if (method.winner) tr.className = 'best';
+      for (const [label, value] of [['Method', method.name + (method.winner ? ' · best' : '')],
+        ['Held-out MAE', money(method.mae)], ['Next estimate', money(method.next_prediction)]]) {
+        const td = document.createElement('td');
+        td.dataset.label = label;
         td.textContent = value;
         tr.appendChild(td);
       }
@@ -129,13 +284,20 @@
     event.preventDefault();
     askButton.disabled = true;
     answer.textContent = 'Working on your question…';
-    document.getElementById('evidence').hidden = true;
+    document.getElementById('records').hidden = true;
     try {
       const response = await fetch('/api/ask', {method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify({question: question.value})});
       const data = await response.json();
       // Answers are text, so order names can't become markup on the page.
-      answer.textContent = data.answer || data.error || 'No answer returned.';
-      if (data.evidence) showEvidence(data.evidence);
+      if (data.evidence && data.matched_operation === 'list' && data.evidence.matched_count > 0) {
+        answer.textContent = `Found ${data.evidence.matched_count} orders. Their records are in the table below.`;
+      } else {
+        answer.textContent = data.answer || data.error || 'No answer returned.';
+      }
+      if (data.evidence) {
+        showEvidence(data.evidence);
+        document.getElementById('records').open = data.matched_operation === 'list';
+      }
     } catch (error) {
       answer.textContent = 'Unable to reach the local agent: ' + error.message;
     } finally {
@@ -156,10 +318,10 @@
       const data = await response.json();
       if (!response.ok) throw new Error(data.error || 'Forecast unavailable');
       prediction.textContent = money(data.predicted_total);
-      document.getElementById('forecast-subtitle').textContent = 'Predicted total for order #' + data.next_order_id;
-      document.getElementById('mae').textContent = money(data.holdout_mae);
-      document.getElementById('baseline').textContent = money(data.baseline_mae);
-      document.getElementById('split').textContent = data.training_orders + ' / ' + data.holdout_orders;
+      document.getElementById('forecast-subtitle').textContent = 'Estimated total for order #' + data.next_order_id + ' · ' + data.winner_name;
+      document.getElementById('forecast-verdict').textContent = data.verdict;
+      document.getElementById('split').textContent = `Compared on ${data.holdout_orders} held-out orders; trained on ${data.training_orders}.`;
+      renderComparison('forecast-comparison', data.comparison);
       document.getElementById('caution').textContent = data.caution;
       const bars = document.getElementById('bars');
       bars.replaceChildren();
@@ -179,6 +341,79 @@
     }
   }
   document.getElementById('refresh').addEventListener('click', loadForecast);
+
+  async function loadHistory() {
+    const status = document.getElementById('history-status');
+    const list = document.getElementById('history-list');
+    try {
+      const [data, forecast] = await Promise.all([requestJson('/api/history'), requestJson('/api/history/forecast')]);
+      status.textContent = `${data.snapshots.length} saved snapshot(s) shown. Newest first.`;
+      list.replaceChildren();
+      if (!data.snapshots.length) list.textContent = 'No snapshots yet. Start the UI with the API running, or use Save current snapshot.';
+      for (const snapshot of data.snapshots) {
+        const details = document.createElement('details');
+        details.className = 'history-entry';
+        const summary = document.createElement('summary');
+        summary.textContent = `#${snapshot.id} · ${snapshot.captured_at} · ${snapshot.order_count} orders · ${money(Number(snapshot.total_value))} total · ${money(Number(snapshot.average_value))} average`;
+        details.appendChild(summary);
+        const note = document.createElement('p');
+        note.className = 'subtle';
+        note.textContent = 'Open to view the exact saved orders.';
+        details.appendChild(note);
+        details.addEventListener('toggle', async () => {
+          if (!details.open || details.dataset.loaded) return;
+          note.textContent = 'Loading orders…';
+          try {
+            const saved = await requestJson(`/api/history/${snapshot.id}`);
+            const wrap = document.createElement('div');
+            wrap.className = 'table-wrap';
+            const table = document.createElement('table');
+            table.setAttribute('aria-label', `Orders in snapshot ${snapshot.id}`);
+            const head = document.createElement('thead');
+            head.innerHTML = '<tr><th>Order</th><th>Buyer</th><th>Location</th><th>Total</th><th>Items</th></tr>';
+            table.appendChild(head);
+            const body = document.createElement('tbody');
+            renderOrderRows(body, saved.orders);
+            table.appendChild(body);
+            wrap.appendChild(table);
+            details.appendChild(wrap);
+            note.textContent = `Source: ${saved.source}. Captured ${saved.captured_at}.`;
+            details.dataset.loaded = 'true';
+          } catch (error) { note.textContent = `Could not load saved orders: ${error.message}`; }
+        });
+        list.appendChild(details);
+      }
+      const prediction = document.getElementById('history-prediction');
+      const comparisonWrap = document.getElementById('history-comparison-wrap');
+      if (forecast.available) {
+        prediction.textContent = money(forecast.predicted_total);
+        document.getElementById('history-verdict').textContent = `Next snapshot #${forecast.next_snapshot_number} · ${forecast.winner_name}. ${forecast.verdict} Trained on ${forecast.training_orders}; compared on ${forecast.holdout_orders}.`;
+        renderComparison('history-comparison', forecast.comparison);
+        comparisonWrap.hidden = false;
+        document.getElementById('history-caution').textContent = forecast.caution;
+      } else {
+        prediction.textContent = 'Need ' + forecast.needed + ' more';
+        document.getElementById('history-verdict').textContent = forecast.message;
+        comparisonWrap.hidden = true;
+        document.getElementById('history-caution').textContent = '';
+      }
+    } catch (error) {
+      status.textContent = `Could not load history: ${error.message}`;
+    }
+  }
+  document.getElementById('refresh-history').addEventListener('click', loadHistory);
+  document.getElementById('capture-history').addEventListener('click', async event => {
+    const button = event.currentTarget;
+    button.disabled = true;
+    document.getElementById('history-status').textContent = 'Checking and saving the current API orders…';
+    try {
+      const saved = await requestJson('/api/history/capture', {method:'POST'});
+      await loadHistory();
+      document.getElementById('history-status').textContent = `${saved.created ? 'Saved' : 'Already had'} snapshot #${saved.id}: ${saved.order_count} orders, ${money(Number(saved.total_value))} total.`;
+    } catch (error) {
+      document.getElementById('history-status').textContent = `Could not save: ${error.message}`;
+    } finally { button.disabled = false; }
+  });
 
   async function loadQuality() {
     const status = document.getElementById('quality-status');
@@ -204,8 +439,173 @@
     }
   }
   document.getElementById('refresh-quality').addEventListener('click', loadQuality);
+
+  async function requestJson(url, options) {
+    const response = await fetch(url, options);
+    const data = await response.json();
+    if (!response.ok) throw new Error(data.error || `Request failed (${response.status})`);
+    return data;
+  }
+
+  const categoryStatus = document.getElementById('category-status');
+  const categoryList = document.getElementById('category-list');
+  function renderCategories(categories) {
+    categoryList.replaceChildren();
+    for (const [name, items] of Object.entries(categories)) {
+      const card = document.createElement('div');
+      card.className = 'category-card';
+      const title = document.createElement('h3');
+      title.textContent = name.replaceAll('_', ' ');
+      card.appendChild(title);
+      const code = document.createElement('p');
+      code.className = 'subtle';
+      code.textContent = `Query name: ${name} · ${items.length} items`;
+      card.appendChild(code);
+      const chips = document.createElement('div');
+      chips.className = 'item-list';
+      for (const item of items) {
+        const chip = document.createElement('span');
+        chip.className = 'item-chip';
+        chip.append(document.createTextNode(item));
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = '×';
+        remove.setAttribute('aria-label', `Remove ${item} from ${name}`);
+        remove.addEventListener('click', () => editCategory('/api/categories/items', 'DELETE', {category:name, item}));
+        chip.appendChild(remove);
+        chips.appendChild(chip);
+      }
+      if (!items.length) chips.textContent = 'No items yet.';
+      card.appendChild(chips);
+      const form = document.createElement('form');
+      form.className = 'form-row';
+      const label = document.createElement('label');
+      label.textContent = `Add an item to ${name}`;
+      const input = document.createElement('input');
+      input.required = true;
+      input.maxLength = 100;
+      input.placeholder = 'Exact item name';
+      input.setAttribute('list', 'available-products');
+      label.appendChild(input);
+      form.appendChild(label);
+      const add = document.createElement('button');
+      add.type = 'submit';
+      add.className = 'secondary';
+      add.textContent = 'Add item';
+      form.appendChild(add);
+      form.addEventListener('submit', event => {
+        event.preventDefault();
+        editCategory('/api/categories/items', 'POST', {category:name, item:input.value});
+      });
+      card.appendChild(form);
+      const del = document.createElement('button');
+      del.type = 'button';
+      del.className = 'secondary';
+      del.textContent = 'Delete category';
+      del.setAttribute('aria-label', `Delete category ${name}`);
+      del.addEventListener('click', () => editCategory('/api/categories', 'DELETE', {name}));
+      card.appendChild(del);
+      categoryList.appendChild(card);
+    }
+    if (!Object.keys(categories).length) categoryList.textContent = 'No categories yet. Create one above.';
+  }
+
+  async function loadCategories() {
+    try {
+      const data = await requestJson('/api/categories');
+      renderCategories(data.categories);
+    } catch (error) {
+      categoryStatus.textContent = `Could not load categories: ${error.message}`;
+    }
+  }
+  async function loadAvailableProducts() {
+    try {
+      const data = await requestJson('/api/products');
+      const suggestions = document.getElementById('available-products');
+      suggestions.replaceChildren();
+      for (const item of data.items) {
+        const option = document.createElement('option');
+        option.value = item;
+        suggestions.appendChild(option);
+      }
+    } catch (error) {
+      categoryStatus.textContent = `Product suggestions unavailable: ${error.message}. You can still type an item name.`;
+    }
+  }
+  async function editCategory(url, method, body) {
+    categoryStatus.textContent = 'Saving category changes…';
+    try {
+      const data = await requestJson(url, {method, headers:{'Content-Type':'application/json'}, body:JSON.stringify(body)});
+      renderCategories(data.categories);
+      categoryStatus.textContent = 'Saved. New questions will use these category items.';
+      return true;
+    } catch (error) {
+      categoryStatus.textContent = `Could not save: ${error.message}`;
+      return false;
+    }
+  }
+  document.getElementById('create-category').addEventListener('submit', async event => {
+    event.preventDefault();
+    const input = document.getElementById('category-name');
+    if (await editCategory('/api/categories', 'POST', {name:input.value})) input.value = '';
+  });
+
+  const checksStatus = document.getElementById('checks-status');
+  async function loadSavedChecks() {
+    try {
+      const data = await requestJson('/api/saved-checks');
+      const list = document.getElementById('saved-checks-list');
+      list.replaceChildren();
+      for (const check of data.checks) {
+        const item = document.createElement('li');
+        item.textContent = `${check.name}: ${check.question}`;
+        list.appendChild(item);
+      }
+    } catch (error) {
+      checksStatus.textContent = `Could not load saved checks: ${error.message}`;
+    }
+  }
+  async function runChecks(live) {
+    const buttons = [document.getElementById('run-offline-checks'), document.getElementById('run-live-checks')];
+    buttons.forEach(button => button.disabled = true);
+    checksStatus.textContent = live ? 'Checking questions with OpenRouter…' : 'Checking calculations…';
+    const results = document.getElementById('checks-results');
+    results.replaceChildren();
+    try {
+      const report = await requestJson('/api/saved-checks/run', {method:'POST', headers:{'Content-Type':'application/json'}, body:JSON.stringify({live})});
+      checksStatus.textContent = `${report.passed} of ${report.total} passed · ${report.mode}`;
+      for (const item of report.results) {
+        const card = document.createElement('div');
+        card.className = 'check-result' + (item.passed ? ' pass' : '');
+        const title = document.createElement('strong');
+        title.textContent = `${item.passed ? 'PASS' : 'FAIL'} · ${item.name}`;
+        card.appendChild(title);
+        const detail = document.createElement('p');
+        detail.textContent = item.error || Object.entries(item.checks).map(([name, passed]) => `${name}: ${passed ? 'pass' : 'fail'}`).join(' · ');
+        card.appendChild(detail);
+        if (!item.passed && !item.error) {
+          const difference = document.createElement('p');
+          difference.className = 'subtle';
+          difference.textContent = `Expected orders ${item.expected_order_ids.join(', ')} ($${item.expected_whole_order_total}); got ${item.actual_order_ids.join(', ') || 'none'} ($${item.actual_whole_order_total}).`;
+          card.appendChild(difference);
+        }
+        results.appendChild(card);
+      }
+    } catch (error) {
+      checksStatus.textContent = `Could not run checks: ${error.message}`;
+    } finally {
+      buttons.forEach(button => button.disabled = false);
+    }
+  }
+  document.getElementById('run-offline-checks').addEventListener('click', () => runChecks(false));
+  document.getElementById('run-live-checks').addEventListener('click', () => runChecks(true));
+
+  loadCategories();
+  loadAvailableProducts();
+  loadSavedChecks();
   loadQuality();
   loadForecast();
+  loadHistory();
 </script>
 </body>
 </html>

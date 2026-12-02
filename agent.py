@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import argparse
+from copy import deepcopy
 from dataclasses import dataclass
 from decimal import Decimal, InvalidOperation
 import json
@@ -12,21 +13,13 @@ import sys
 from urllib.error import HTTPError, URLError
 from urllib.request import Request, urlopen
 
+from category_store import CategoryError, change_item, create_category, delete_category, load_categories
+from history import HistoryError
+
 
 MODEL = "openai/gpt-oss-120b:exacto"
 API_URL = os.getenv("CUSTOMER_API_URL", "http://127.0.0.1:5001/api/orders")
 ROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
-
-# The API gives us item names but no category field. Keep this list explicit
-# so a peripheral query means the same thing every time.
-PERIPHERALS = frozenset({
-    "monitor", "ultrawide monitor", "keyboard", "mechanical keyboard",
-    "mouse", "wireless mouse", "trackball", "webcam", "microphone",
-    "headphones", "speakers", "docking station", "graphics tablet",
-    "external hard drive", "usb drive", "printer", "laser printer",
-    "scanner", "conference phone", "video conferencing camera",
-    "projector", "projector screen", "presentation clicker",
-})
 
 FIELD_RE = re.compile(r"\b(date|buyer|location|total|items)\s*[:=]\s*", re.I)
 ORDER_ID_RE = re.compile(r"\bOrder\s*#?\s*(\d+)\b", re.I)
@@ -35,6 +28,13 @@ STATE_RE = re.compile(r",\s*([A-Z]{2})\s*$")
 
 class AgentError(Exception):
     pass
+
+
+def get_categories() -> dict[str, list[str]]:
+    try:
+        return load_categories()
+    except CategoryError as exc:
+        raise AgentError(str(exc)) from exc
 
 
 @dataclass(frozen=True)
@@ -164,7 +164,7 @@ PLAN_SCHEMA = {
         "total_gt": {"type": ["number", "null"]},
         "total_lt": {"type": ["number", "null"]},
         "item": {"type": ["string", "null"]},
-        "category": {"type": ["string", "null"], "enum": ["computer_peripherals", None]},
+        "category": {"type": ["string", "null"]},
         "reason": {"type": ["string", "null"]},
     },
     "required": ["operation", "state", "city", "buyer", "total_gt", "total_lt", "item", "category", "reason"],
@@ -174,22 +174,26 @@ SYSTEM_PROMPT = """Translate the user's order question into the JSON query plan 
 Return only the structured plan. Never invent order facts or do arithmetic.
 For 'show/list' choose list; for 'how many', 'total sales', 'volume', or 'sum' choose summary.
 For 'over X' use total_gt=X; for 'under X' use total_lt=X (strict comparisons).
-For 'Ohio', use state='OH'. For computer peripherals use category='computer_peripherals'.
+For 'Ohio', use state='OH'. Choose a category only from the available names below.
 When category is set, leave item null.
 Treat an item name as an exact item, not an arbitrary substring. For requests that
 cannot be represented with this schema, choose unsupported and give a brief reason.
 Use null for absent optional fields. Never infer filters that were not requested."""
 
 
-def plan_question(question: str, api_key: str) -> dict:
+def plan_question(question: str, api_key: str, categories: dict[str, list[str]] | None = None) -> dict:
     # Send the question and allowed query shape, never the customer orders.
+    categories = get_categories() if categories is None else categories
+    schema = deepcopy(PLAN_SCHEMA)
+    schema["properties"]["category"]["enum"] = [*categories, None]
+    category_names = ", ".join(f"{name} ({name.replace('_', ' ')})" for name in categories) or "none"
     payload = {
         "model": MODEL,
-        "messages": [{"role": "system", "content": SYSTEM_PROMPT},
+        "messages": [{"role": "system", "content": SYSTEM_PROMPT + "\nAvailable categories: " + category_names},
                      {"role": "user", "content": question}],
         "temperature": 0,
         "response_format": {"type": "json_schema", "json_schema": {
-            "name": "order_query_plan", "strict": True, "schema": PLAN_SCHEMA}},
+            "name": "order_query_plan", "strict": True, "schema": schema}},
         "provider": {"require_parameters": True},
     }
     req = Request(ROUTER_URL, data=json.dumps(payload).encode(), method="POST",
@@ -206,18 +210,19 @@ def plan_question(question: str, api_key: str) -> dict:
         content = answer["choices"][0]["message"]["content"]
         if not isinstance(content, str):
             raise ValueError("Model returned non-text content")
-        return validate_plan(json.loads(content))
+        return validate_plan(json.loads(content), categories)
     except (KeyError, IndexError, TypeError, ValueError, json.JSONDecodeError) as exc:
         raise AgentError(f"Model returned an unusable query plan: {exc}") from exc
 
 
-def validate_plan(plan: object) -> dict:
+def validate_plan(plan: object, categories: dict[str, list[str]] | None = None) -> dict:
     # Check the model's reply even when it claims to follow the JSON schema.
+    categories = get_categories() if categories is None else categories
     if not isinstance(plan, dict) or set(plan) != set(PLAN_SCHEMA["required"]):
         raise AgentError("Query plan has missing or unexpected fields")
     if plan["operation"] not in ("list", "summary", "unsupported"):
         raise AgentError("Unsupported query operation")
-    if plan["category"] not in (None, "computer_peripherals"):
+    if plan["category"] is not None and plan["category"] not in categories:
         raise AgentError("Unknown category")
     if plan["category"] and plan["item"] is not None:
         raise AgentError("Specify either an item or a category")
@@ -237,8 +242,10 @@ def validate_plan(plan: object) -> dict:
     return plan
 
 
-def analyze_result(orders: list[Order], plan: dict) -> dict:
-    plan = validate_plan(plan)
+def analyze_result(orders: list[Order], plan: dict, categories: dict[str, list[str]] | None = None) -> dict:
+    categories = get_categories() if categories is None else categories
+    plan = validate_plan(plan, categories)
+    category_items = {item.casefold() for item in categories.get(plan["category"], [])} if plan["category"] else set()
     if plan["operation"] == "unsupported":
         return {
             "answer": f"I can't answer that from these order fields: {plan['reason']}",
@@ -261,7 +268,7 @@ def analyze_result(orders: list[Order], plan: dict) -> dict:
         # A search for "mouse" should not also match "mouse pad".
         if plan["item"] and not any(i.casefold() == plan["item"].strip().casefold() for i in order.items):
             continue
-        if plan["category"] == "computer_peripherals" and not any(i.casefold() in PERIPHERALS for i in order.items):
+        if plan["category"] and not any(i.casefold() in category_items for i in order.items):
             continue
         filtered.append(order)
 
@@ -272,7 +279,7 @@ def analyze_result(orders: list[Order], plan: dict) -> dict:
     if plan["total_gt"] is not None: filters.append(f"total > ${plan['total_gt']:,.2f}")
     if plan["total_lt"] is not None: filters.append(f"total < ${plan['total_lt']:,.2f}")
     if plan["item"]: filters.append(f"item {plan['item']}")
-    if plan["category"]: filters.append("category computer peripherals")
+    if plan["category"]: filters.append(f"category {plan['category'].replace('_', ' ')}")
     heading = f"Filters: {', '.join(filters) if filters else 'none'}."
     evidence = {
         "scanned_count": len(orders), "matched_count": len(filtered),
@@ -296,7 +303,7 @@ def analyze_result(orders: list[Order], plan: dict) -> dict:
     evidence["total_order_value"] = str(total)
     if plan["category"] or plan["item"]:
         matching_lines = sum(sum(1 for i in o.items if
-            (i.casefold() in PERIPHERALS if plan["category"] else i.casefold() == plan["item"].strip().casefold()))
+            (i.casefold() in category_items if plan["category"] else i.casefold() == plan["item"].strip().casefold()))
             for o in filtered)
         evidence["matching_item_entries"] = matching_lines
         evidence["calculation"] = "Sum of entire matching orders; item prices are unavailable."
@@ -310,9 +317,9 @@ def analyze_result(orders: list[Order], plan: dict) -> dict:
             "evidence": evidence}
 
 
-def analyze(orders: list[Order], plan: dict) -> str:
+def analyze(orders: list[Order], plan: dict, categories: dict[str, list[str]] | None = None) -> str:
     """Keep the string result for callers that only need the answer."""
-    return analyze_result(orders, plan)["answer"]
+    return analyze_result(orders, plan, categories)["answer"]
 
 
 def main() -> int:
@@ -320,21 +327,38 @@ def main() -> int:
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--quality", action="store_true", help="Check all customer orders for bad or duplicate records")
     modes.add_argument("--forecast", action="store_true", help="Predict the next order total and show holdout errors")
+    modes.add_argument("--forecast-history", action="store_true", help="Compare predictions for the next saved snapshot")
+    modes.add_argument("--snapshot", action="store_true", help="Save a checked snapshot of the current customer orders")
+    modes.add_argument("--history", action="store_true", help="List saved order snapshots")
+    modes.add_argument("--history-show", type=int, metavar="ID", help="Show the orders stored in a snapshot")
+    modes.add_argument("--checks", action="store_true", help="Run saved questions through OpenRouter and verify the answers")
+    modes.add_argument("--checks-offline", action="store_true", help="Verify saved questions without an OpenRouter call")
+    modes.add_argument("--categories", action="store_true", help="List product categories and their items")
+    modes.add_argument("--products", action="store_true", help="List item names found in the current customer API")
+    modes.add_argument("--category-create", metavar="NAME", help="Create a category, e.g. office_supplies")
+    modes.add_argument("--category-delete", metavar="NAME", help="Delete a category")
+    modes.add_argument("--category-add", nargs=2, metavar=("CATEGORY", "ITEM"), help="Add an item to a category")
+    modes.add_argument("--category-remove", nargs=2, metavar=("CATEGORY", "ITEM"), help="Remove an item from a category")
     parser.add_argument("question", nargs="*", help="Question to answer, or omit for interactive mode")
     args = parser.parse_args()
-    if (args.quality or args.forecast) and args.question:
-        parser.error("--quality and --forecast do not take a question")
+    special_mode = any((args.quality, args.forecast, args.forecast_history, args.snapshot,
+                        args.history, args.history_show is not None, args.checks, args.checks_offline,
+                        args.categories, args.products, args.category_create, args.category_delete,
+                        args.category_add, args.category_remove))
+    if special_mode and args.question:
+        parser.error("this command does not take a question")
     key = os.getenv("OPENROUTER_API_KEY", "")
-    if not key and not (args.quality or args.forecast):
+    if not key and not (special_mode and not args.checks):
         print("Set OPENROUTER_API_KEY to your OpenRouter key first.", file=sys.stderr)
         return 2
 
     def answer(question: str) -> None:
         if len(question) > 2000:
             raise AgentError("Question is too long (maximum 2,000 characters)")
-        plan = plan_question(question, key)
+        categories = get_categories()
+        plan = plan_question(question, key, categories)
         orders = [] if plan["operation"] == "unsupported" else fetch_orders()
-        result = analyze_result(orders, plan)
+        result = analyze_result(orders, plan, categories)
         print(result["answer"])
         ids = ", ".join("#" + row["order_id"] for row in result["evidence"]["orders"])
         print(f"Evidence: {ids or 'no matching order IDs'}; "
@@ -342,6 +366,81 @@ def main() -> int:
               f"{result['evidence']['calculation']}")
 
     try:
+        if args.snapshot:
+            from history import capture_current_snapshot
+            result = capture_current_snapshot()
+            print(f"{'Saved' if result['created'] else 'Already saved'} snapshot #{result['id']}: "
+                  f"{result['order_count']} orders, ${Decimal(result['total_value']):,.2f}, captured {result['captured_at']}.")
+            return 0
+        if args.history:
+            from history import list_snapshots
+            rows = list_snapshots()
+            if not rows:
+                print("No saved snapshots. Use --snapshot to save the current API data.")
+            for row in rows:
+                print(f"#{row['id']} | {row['captured_at']} | {row['order_count']} orders | "
+                      f"${Decimal(row['total_value']):,.2f} total | ${Decimal(row['average_value']):,.2f} average")
+            return 0
+        if args.history_show is not None:
+            from history import get_snapshot
+            snapshot = get_snapshot(args.history_show)
+            print(f"Snapshot #{snapshot['id']} | {snapshot['captured_at']} | {snapshot['source']}")
+            for row in snapshot["orders"]:
+                print(f"- #{row['order_id']} | {row['buyer']} | {row['location']} | "
+                      f"${Decimal(row['total']):,.2f} | {', '.join(row['items'])}")
+            return 0
+        if args.forecast_history:
+            from history import list_snapshots
+            from prediction import forecast_next_snapshot
+            result = forecast_next_snapshot(list(reversed(list_snapshots(limit=1000))))
+            if not result["available"]:
+                print(result["message"])
+            else:
+                print(f"Next snapshot total estimate: ${result['predicted_total']:,.2f} "
+                      f"({result['winner_name']}; held-out MAE comparison)")
+                for item in result["comparison"]:
+                    print(f"  {item['name']}: MAE ${item['mae']:,.2f}; next ${item['next_prediction']:,.2f}"
+                          f"{' (best)' if item['winner'] else ''}")
+                print(result["caution"])
+            return 0
+        if args.categories:
+            for name, items in get_categories().items():
+                print(f"{name}: {', '.join(items) if items else '(empty)'}")
+            return 0
+        if args.products:
+            for item in sorted({item for order in fetch_orders() for item in order.items}, key=str.casefold):
+                print(item)
+            return 0
+        if args.category_create:
+            updated = create_category(args.category_create)
+            print(f"Created {args.category_create}. {len(updated)} categories available.")
+            return 0
+        if args.category_delete:
+            delete_category(args.category_delete)
+            print(f"Deleted {args.category_delete}.")
+            return 0
+        if args.category_add:
+            name, item = args.category_add
+            change_item(name, item)
+            print(f"Added {item} to {name}.")
+            return 0
+        if args.category_remove:
+            name, item = args.category_remove
+            change_item(name, item, remove=True)
+            print(f"Removed {item} from {name}.")
+            return 0
+        if args.checks or args.checks_offline:
+            from saved_checks import run_saved_checks
+            report = run_saved_checks(live=args.checks, key=key)
+            print(f"Saved question checks ({report['mode']}): {report['passed']}/{report['total']} passed")
+            for item in report["results"]:
+                print(f"{'PASS' if item['passed'] else 'FAIL'}: {item['name']}")
+                if item.get("error"):
+                    print(f"  {item['error']}")
+                else:
+                    for label, passed in item["checks"].items():
+                        print(f"  {'OK' if passed else 'FAIL'} {label}")
+            return 0 if report["passed"] == report["total"] else 1
         if args.quality:
             _, report = inspect_raw_orders(fetch_raw_orders())
             print(f"Data quality: {report['status']}; {report['total_records']} records received, "
@@ -353,10 +452,12 @@ def main() -> int:
         if args.forecast:
             from prediction import forecast_next_order
             result = forecast_next_order(fetch_orders())
-            print(f"Predicted total for order #{result['next_order_id']}: ${result['predicted_total']:,.2f}")
-            print(f"Holdout error: ${result['holdout_mae']:,.2f}; "
-                  f"constant-mean baseline: ${result['baseline_mae']:,.2f}; "
-                  f"train/holdout orders: {result['training_orders']}/{result['holdout_orders']}.")
+            print(f"Predicted total for order #{result['next_order_id']}: ${result['predicted_total']:,.2f} "
+                  f"({result['winner_name']})")
+            for item in result["comparison"]:
+                print(f"  {item['name']}: held-out MAE ${item['mae']:,.2f}; next ${item['next_prediction']:,.2f}"
+                      f"{' (best)' if item['winner'] else ''}")
+            print(f"Train/holdout orders: {result['training_orders']}/{result['holdout_orders']}. {result['verdict']}")
             print(result["caution"])
             return 0
         if args.question:
@@ -376,7 +477,7 @@ def main() -> int:
                         answer(question)
                     except AgentError as exc:
                         print(f"Error: {exc}", file=sys.stderr)
-    except AgentError as exc:
+    except (AgentError, CategoryError, HistoryError) as exc:
         print(f"Error: {exc}", file=sys.stderr)
         return 1
     return 0
