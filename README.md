@@ -244,3 +244,6 @@ OpenRouter key; run `--checks` separately to verify the live model.
 To use an already-running API instead of the bundled demo, set
 `CUSTOMER_API_URL` to its orders endpoint and run `python web_app.py` or
 `python agent.py`. The launcher itself always starts the bundled API.
+
+
+![Raft](https://imgur.com/a/XMRnMBp)
