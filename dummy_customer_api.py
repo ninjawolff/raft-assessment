@@ -1,7 +1,6 @@
-"""Standalone demo API matching the challenge's unstructured orders contract.
+"""Local sample API with the text-order format used by the challenge.
 
-If you received the original dummy_customer_api.py, you can replace this file
-with it. The agent accepts the original's raw_orders response shape.
+Replace this file with the original challenge API if you have it.
 """
 
 import random
@@ -34,6 +33,7 @@ def generate_order(order_id: int) -> str:
     )
 
 
+# Make the sample once at startup so repeated questions see the same orders.
 ORDERS = [generate_order(100 + i) for i in range(100)]
 
 
